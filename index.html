@@ -2597,7 +2597,7 @@ button,a,input,select,textarea{touch-action:manipulation}
       <label for="loginUser">Email</label>
       <input id="loginUser" type="email" autocomplete="username" placeholder="Masukkan email aktif" required>
       <label for="loginPass">Kata Sandi</label>
-      <input id="loginPass" type="password" autocomplete="current-password" minlength="8" placeholder="Minimal 8 karakter" required>
+      <input id="loginPass" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required>
       <div id="registerConfirmWrap" hidden>
         <label for="registerConfirm">Konfirmasi kata sandi</label>
         <input id="registerConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Ulangi kata sandi">
@@ -3517,6 +3517,7 @@ function show(screen){
   let supabaseSession=null;window.supabaseSession=null;
   function isLoggedIn(){return !!supabaseSession?.user}
   const FP_ACCOUNT_MARKER="farmaprep_active_account_v1";
+  const FP_LEGACY_OWNER="7b12a070-656b-4e96-b1b5-4fba9e11d145";
   function fpEligibleLocalKey(key){
     const k=String(key||"").toLowerCase();
     return k==="unpad_cross_device_state_meta_v1" || k.indexOf("smup_unpad_9section_v6")===0 ||
@@ -3526,7 +3527,11 @@ function show(screen){
   function switchFarmaPrepLocalAccount(nextId){
     const next=nextId||"guest";let current=null;
     try{current=localStorage.getItem(FP_ACCOUNT_MARKER)}catch(e){}
-    if(current===null){try{localStorage.setItem(FP_ACCOUNT_MARKER,next)}catch(e){}return;}
+    if(current===null){
+      // Data created by the original single-owner FarmaPrep version belongs to its original account.
+      current=FP_LEGACY_OWNER;
+      if(next===FP_LEGACY_OWNER){try{localStorage.setItem(FP_ACCOUNT_MARKER,next)}catch(e){}return;}
+    }
     if(current===next)return;
     try{
       const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&fpEligibleLocalKey(k))keys.push(k);}
@@ -6837,6 +6842,8 @@ body.mobile-more-open:after{content:"";position:fixed;inset:0;z-index:70;backgro
 .auth-persist-note{margin-top:13px;color:#71859a;font-size:11px;line-height:1.5}
 .auth-persist-note span{color:#16845c;font-weight:900;margin-right:4px}
 .auth-tab:focus-visible,.auth-forgot:focus-visible{outline:3px solid rgba(23,103,183,.25);outline-offset:2px}
+#registerNameWrap,#registerConfirmWrap{display:grid;gap:8px}
+#registerNameWrap[hidden],#registerConfirmWrap[hidden]{display:none}
 </style>
 <style id="cross-device-responsive-polish-v1">
 /* Cross-device polish: preserve app behavior while preventing clipping and unreadable contrast. */
