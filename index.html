@@ -6759,9 +6759,11 @@ body.mobile-more-open:after{content:"";position:fixed;inset:0;z-index:70;backgro
    try{
      client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
      var result=await client.auth.getSession();userId=result.data&&result.data.session&&result.data.session.user&&result.data.session.user.id;
+     if(typeof window.switchFarmaPrepLocalAccount==='function')window.switchFarmaPrepLocalAccount(userId||null);
      if(userId)await syncNow();
      client.auth.onAuthStateChange(function(event,session){
        userId=session&&session.user&&session.user.id||null;
+       if((event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='INITIAL_SESSION')&&typeof window.switchFarmaPrepLocalAccount==='function')window.switchFarmaPrepLocalAccount(userId);
        if(userId&&(event==='SIGNED_IN'||event==='INITIAL_SESSION'||event==='TOKEN_REFRESHED'))setTimeout(syncNow,250);
      });
      window.addEventListener('online',scheduleSync);
