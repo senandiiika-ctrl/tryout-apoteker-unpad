@@ -2605,7 +2605,6 @@ button,a,input,select,textarea{touch-action:manipulation}
       <div id="loginError" class="login-error" role="alert" aria-live="polite"></div>
       <button class="login-btn" id="authSubmit" type="submit">Masuk ke FarmaPrep →</button>
     </form>
-    <button type="button" class="auth-forgot" id="forgotPasswordBtn" onclick="resetAccountPassword()">Lupa kata sandi?</button>
     <div class="auth-persist-note"><span>✓</span> Sesi akan tetap tersimpan di perangkat ini sampai kamu logout.</div>
     <div class="login-quote">
       <div class="login-quote-mark">“</div>
@@ -3615,10 +3614,9 @@ function show(screen){
     document.getElementById("registerTab")?.classList.toggle("active",registering);
     document.getElementById("loginTab")?.setAttribute("aria-selected",String(!registering));
     document.getElementById("registerTab")?.setAttribute("aria-selected",String(registering));
-    const nameWrap=document.getElementById("registerNameWrap"),confirmWrap=document.getElementById("registerConfirmWrap"),forgot=document.getElementById("forgotPasswordBtn");
+    const nameWrap=document.getElementById("registerNameWrap"),confirmWrap=document.getElementById("registerConfirmWrap");
     if(nameWrap){nameWrap.hidden=!registering;nameWrap.querySelector("input").required=registering;}
     if(confirmWrap){confirmWrap.hidden=!registering;confirmWrap.querySelector("input").required=registering;}
-    if(forgot)forgot.hidden=registering;
     const title=document.querySelector(".login-copy h1"),intro=document.getElementById("authIntro"),btn=document.getElementById("authSubmit"),pass=document.getElementById("loginPass");
     if(title)title.textContent=registering?"Buat Akun FarmaPrep":"Selamat Datang";
     if(intro)intro.textContent=registering?"Daftar menggunakan email aktif untuk menyimpan progres belajarmu secara pribadi.":"Masuk untuk melanjutkan persiapan seleksi profesi apoteker.";
@@ -3638,7 +3636,8 @@ function show(screen){
         if(name.length<2)throw new Error("Masukkan nama lengkap (minimal 2 karakter).");
         if(password.length<8)throw new Error("Kata sandi minimal 8 karakter.");
         if(password!==confirm)throw new Error("Konfirmasi kata sandi belum sama.");
-        const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{full_name:name,name}}});
+        const redirectTo=window.location.origin+window.location.pathname;
+        const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{full_name:name,name},emailRedirectTo:redirectTo}});
         if(error)throw error;
         if(data.session){
           switchFarmaPrepLocalAccount(data.user?.id||data.session.user.id);
@@ -3656,15 +3655,6 @@ function show(screen){
     finally{if(btn){btn.disabled=false;btn.textContent=authMode==="register"?"Daftar dan Mulai →":"Masuk ke FarmaPrep →";}}
     return false;
   }
-  window.resetAccountPassword=async function(){
-    const email=(document.getElementById("loginUser")?.value||"").trim().toLowerCase(),err=document.getElementById("loginError");
-    if(!email){if(err)err.textContent="Masukkan email akun terlebih dahulu.";return;}
-    if(!supabaseClient)return;
-    const btn=document.getElementById("forgotPasswordBtn");if(btn){btn.disabled=true;btn.textContent="Mengirim tautan…";}
-    try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email);if(error)throw error;if(err)err.textContent="Jika email terdaftar, tautan pemulihan kata sandi akan dikirim ke kotak masuk.";}
-    catch(e){if(err)err.textContent=e?.message||"Tautan pemulihan belum dapat dikirim.";}
-    finally{if(btn){btn.disabled=false;btn.textContent="Lupa kata sandi?";}}
-  };
   async function logout(){
   try{await supabaseClient?.auth.signOut()}catch(e){console.warn("Logout gagal:",e)}
   switchFarmaPrepLocalAccount(null);
@@ -6838,10 +6828,9 @@ body.mobile-more-open:after{content:"";position:fixed;inset:0;z-index:70;backgro
 .auth-tab{border:0;border-radius:9px;padding:10px;background:transparent;color:#607b98;font-weight:850;cursor:pointer}
 .auth-tab.active{background:#fff;color:#155da5;box-shadow:0 2px 9px rgba(20,65,110,.1)}
 #registerNameWrap[hidden],#registerConfirmWrap[hidden]{display:none}
-.auth-forgot{display:block;margin:10px auto 0;border:0;background:transparent;color:#1767b7;font-size:12px;font-weight:750;cursor:pointer}
 .auth-persist-note{margin-top:13px;color:#71859a;font-size:11px;line-height:1.5}
 .auth-persist-note span{color:#16845c;font-weight:900;margin-right:4px}
-.auth-tab:focus-visible,.auth-forgot:focus-visible{outline:3px solid rgba(23,103,183,.25);outline-offset:2px}
+.auth-tab:focus-visible{outline:3px solid rgba(23,103,183,.25);outline-offset:2px}
 #registerNameWrap,#registerConfirmWrap{display:grid;gap:8px}
 #registerNameWrap[hidden],#registerConfirmWrap[hidden]{display:none}
 </style>
