@@ -2583,16 +2583,30 @@ button,a,input,select,textarea{touch-action:manipulation}
     <div class="login-copy">
       <div class="login-kicker">TRYOUT APOTEKER UNPAD</div>
       <h1>Selamat Datang</h1>
-      <p>Masuk untuk mengakses seluruh paket latihan seleksi profesi apoteker.</p>
+      <p id="authIntro">Masuk untuk mengakses seluruh paket latihan seleksi profesi apoteker.</p>
     </div>
-    <form class="login-form" onsubmit="return doLogin(event)">
+    <div class="auth-tabs" role="tablist" aria-label="Akses akun">
+      <button type="button" class="auth-tab active" id="loginTab" onclick="setAuthMode('login')" role="tab" aria-selected="true">Masuk</button>
+      <button type="button" class="auth-tab" id="registerTab" onclick="setAuthMode('register')" role="tab" aria-selected="false">Daftar akun</button>
+    </div>
+    <form class="login-form" id="accountForm" onsubmit="return doLogin(event)">
+      <div id="registerNameWrap" hidden>
+        <label for="registerName">Nama lengkap</label>
+        <input id="registerName" type="text" autocomplete="name" maxlength="70" placeholder="Masukkan nama lengkap">
+      </div>
       <label for="loginUser">Email</label>
-      <input id="loginUser" type="email" autocomplete="username" placeholder="Masukkan email akun" required>
+      <input id="loginUser" type="email" autocomplete="username" placeholder="Masukkan email aktif" required>
       <label for="loginPass">Kata Sandi</label>
-      <input id="loginPass" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required>
-      <div id="loginError" class="login-error" role="alert"></div>
-      <button class="login-btn" type="submit">Masuk ke Tryout →</button>
+      <input id="loginPass" type="password" autocomplete="current-password" minlength="8" placeholder="Minimal 8 karakter" required>
+      <div id="registerConfirmWrap" hidden>
+        <label for="registerConfirm">Konfirmasi kata sandi</label>
+        <input id="registerConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Ulangi kata sandi">
+      </div>
+      <div id="loginError" class="login-error" role="alert" aria-live="polite"></div>
+      <button class="login-btn" id="authSubmit" type="submit">Masuk ke FarmaPrep →</button>
     </form>
+    <button type="button" class="auth-forgot" id="forgotPasswordBtn" onclick="resetAccountPassword()">Lupa kata sandi?</button>
+    <div class="auth-persist-note"><span>✓</span> Sesi akan tetap tersimpan di perangkat ini sampai kamu logout.</div>
     <div class="login-quote">
       <div class="login-quote-mark">“</div>
       <div><b>Target:</b> Adi Tri Wibowo lulus sebagai Apoteker Universitas Padjadjaran pada 2026. <span class="prayer-arabic" dir="rtl" lang="ar">آمِينَ يَا رَبَّ الْعَالَمِينَ</span></div>
@@ -3049,7 +3063,6 @@ const LETTERS=['a','b','c','d','e'];
 const STORE='smup_unpad_9section_v6';
 const CLOUD_URL='https://bzrknabwrtdpntqmsots.supabase.co';
 const CLOUD_KEY='sb_publishable_yPloNXyx2kvG6MY4RrO8Vg_8pG6qOAY';
-const CLOUD_USER='adi';
 let sectionIndex=0,current=0,answers=[],flags=[],submitted=false,endAt=null,timerId=null;
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function sec(){return APPDATA.sections[sectionIndex]}
@@ -3111,8 +3124,10 @@ function readHistoryFor(i){
 
 async function cloudFetchHistory(){
   try{
-    const r=await fetch(CLOUD_URL+'/rest/v1/tryout_attempts?select=section_index,section_id,section_title,correct,total,pct,created_at&user_key=eq.'+encodeURIComponent(CLOUD_USER)+'&order=created_at.asc',{
-      headers:{apikey:CLOUD_KEY,Authorization:'Bearer '+CLOUD_KEY},
+    const user=window.supabaseSession?.user,token=window.supabaseSession?.access_token;
+    if(!user?.id||!token)return null;
+    const r=await fetch(CLOUD_URL+'/rest/v1/tryout_attempts?select=section_index,section_id,section_title,correct,total,pct,created_at&user_id=eq.'+encodeURIComponent(user.id)+'&order=created_at.asc',{
+      headers:{apikey:CLOUD_KEY,Authorization:'Bearer '+token},
       cache:'no-store'
     });
     if(!r.ok)throw new Error('Cloud read '+r.status);
@@ -3124,6 +3139,9 @@ async function cloudFetchHistory(){
 }
 
 async function postCloudAttempt(payload){
+  const token=window.supabaseSession?.access_token,userId=window.supabaseSession?.user?.id;
+  if(!userId||!token)return false;
+  payload.user_id=userId;
   const maxAttempts=3;
   let lastError=null;
   for(let attempt=1;attempt<=maxAttempts;attempt++){
@@ -3132,7 +3150,7 @@ async function postCloudAttempt(payload){
         method:'POST',
         headers:{
           apikey:CLOUD_KEY,
-          Authorization:'Bearer '+CLOUD_KEY,
+          Authorization:'Bearer '+token,
           'Content-Type':'application/json',
           Prefer:'return=minimal'
         },
@@ -3157,7 +3175,7 @@ async function postCloudAttempt(payload){
 async function cloudInsertAttempt(record){
   try{
     const payload={
-      user_key:CLOUD_USER,
+      user_id:window.supabaseSession?.user?.id,
       section_index:sectionIndex,
       section_id:sec().id,
       section_title:sec().title,
@@ -3251,7 +3269,7 @@ async function cloudInsertAttemptFor(i,record){
   try{
     const s=APPDATA.sections[i];
     const payload={
-      user_key:CLOUD_USER,
+      user_id:window.supabaseSession?.user?.id,
       section_index:i,
       section_id:s.id,
       section_title:s.title,
@@ -3495,9 +3513,36 @@ function show(screen){
 
   const SUPABASE_URL="https://bzrknabwrtdpntqmsots.supabase.co";
   const SUPABASE_PUBLISHABLE_KEY="sb_publishable_yPloNXyx2kvG6MY4RrO8Vg_8pG6qOAY";
-  const supabaseClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
+  const supabaseClient=window.supabase?.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   let supabaseSession=null;window.supabaseSession=null;
   function isLoggedIn(){return !!supabaseSession?.user}
+  const FP_ACCOUNT_MARKER="farmaprep_active_account_v1";
+  function fpEligibleLocalKey(key){
+    const k=String(key||"").toLowerCase();
+    return k==="unpad_cross_device_state_meta_v1" || k.indexOf("smup_unpad_9section_v6")===0 ||
+      k.indexOf("unpad")===0 || k.indexOf("interview_")===0 || k.indexOf("wawancara_")===0 ||
+      k.indexOf("study_")===0 || k.indexOf("prayer_")===0 || k.indexOf("salat_")===0 || k.indexOf("reminder_")===0;
+  }
+  function switchFarmaPrepLocalAccount(nextId){
+    const next=nextId||"guest";let current=null;
+    try{current=localStorage.getItem(FP_ACCOUNT_MARKER)}catch(e){}
+    if(current===null){try{localStorage.setItem(FP_ACCOUNT_MARKER,next)}catch(e){}return;}
+    if(current===next)return;
+    try{
+      const keys=[];for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&fpEligibleLocalKey(k))keys.push(k);}
+      if(current!=="guest"&&keys.length){
+        const snapshot={};keys.forEach(k=>{const v=localStorage.getItem(k);if(v!==null)snapshot[k]=v;});
+        localStorage.setItem("farmaprep_local_cache_v1_"+current,JSON.stringify(snapshot));
+      }
+      keys.forEach(k=>localStorage.removeItem(k));
+      if(next!=="guest"){
+        const raw=localStorage.getItem("farmaprep_local_cache_v1_"+next);
+        if(raw){const snapshot=JSON.parse(raw);Object.keys(snapshot).forEach(k=>{if(fpEligibleLocalKey(k))localStorage.setItem(k,snapshot[k]);});}
+      }
+      localStorage.setItem(FP_ACCOUNT_MARKER,next);
+    }catch(e){console.warn("Pemisahan data lokal akun FarmaPrep:",e);}
+  }
+  window.switchFarmaPrepLocalAccount=switchFarmaPrepLocalAccount;
   function setAuthView(loggedIn,withTransition=false){
   document.body.classList.toggle("login-view-open",!loggedIn);
   const login=document.getElementById("loginScreen");
@@ -3529,6 +3574,7 @@ function show(screen){
     }
     const {data,error}=await supabaseClient.auth.getSession();
     if(error)console.warn("Tidak dapat memulihkan sesi:",error.message);
+    switchFarmaPrepLocalAccount(data?.session?.user?.id||null);
     supabaseSession=data?.session||null;window.supabaseSession=supabaseSession;
     applyAuth();
     // Explicitly hydrate profile history after getSession resolves; do not
@@ -3540,6 +3586,7 @@ function show(screen){
       }).catch(err=>console.warn("Gagal memuat riwayat saat inisialisasi:",err));
     }
     supabaseClient.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_IN"||event==="SIGNED_OUT"||event==="INITIAL_SESSION")switchFarmaPrepLocalAccount(session?.user?.id||null);
       supabaseSession=session||null;window.supabaseSession=supabaseSession;
       // TOKEN_REFRESHED dan event profil tidak boleh mereset tampilan/scroll pengguna.
       if(event==="SIGNED_IN"||event==="SIGNED_OUT"||event==="INITIAL_SESSION"){
@@ -3556,30 +3603,66 @@ function show(screen){
       }
     });
   }
+  let authMode="login";
+  window.setAuthMode=function(mode){
+    authMode=mode==="register"?"register":"login";const registering=authMode==="register";
+    document.getElementById("loginTab")?.classList.toggle("active",!registering);
+    document.getElementById("registerTab")?.classList.toggle("active",registering);
+    document.getElementById("loginTab")?.setAttribute("aria-selected",String(!registering));
+    document.getElementById("registerTab")?.setAttribute("aria-selected",String(registering));
+    const nameWrap=document.getElementById("registerNameWrap"),confirmWrap=document.getElementById("registerConfirmWrap"),forgot=document.getElementById("forgotPasswordBtn");
+    if(nameWrap){nameWrap.hidden=!registering;nameWrap.querySelector("input").required=registering;}
+    if(confirmWrap){confirmWrap.hidden=!registering;confirmWrap.querySelector("input").required=registering;}
+    if(forgot)forgot.hidden=registering;
+    const title=document.querySelector(".login-copy h1"),intro=document.getElementById("authIntro"),btn=document.getElementById("authSubmit"),pass=document.getElementById("loginPass");
+    if(title)title.textContent=registering?"Buat Akun FarmaPrep":"Selamat Datang";
+    if(intro)intro.textContent=registering?"Daftar menggunakan email aktif untuk menyimpan progres belajarmu secara pribadi.":"Masuk untuk melanjutkan persiapan seleksi profesi apoteker.";
+    if(btn)btn.textContent=registering?"Daftar dan Mulai →":"Masuk ke FarmaPrep →";
+    if(pass){pass.autocomplete=registering?"new-password":"current-password";pass.placeholder=registering?"Minimal 8 karakter":"Masukkan kata sandi";}
+    const err=document.getElementById("loginError");if(err)err.textContent="";
+  };
   async function doLogin(ev){
     ev.preventDefault();
     const email=(document.getElementById("loginUser")?.value||"").trim().toLowerCase();
-    const password=document.getElementById("loginPass")?.value||"";
-    const err=document.getElementById("loginError");
-    const btn=document.querySelector(".login-btn");
-    if(!supabaseClient){if(err)err.textContent="Layanan login belum termuat. Muat ulang halaman.";return false;}
-    if(err)err.textContent="";
-    if(btn){btn.disabled=true;btn.textContent="Memverifikasi…";}
+    const password=document.getElementById("loginPass")?.value||"",err=document.getElementById("loginError"),btn=document.getElementById("authSubmit");
+    if(!supabaseClient){if(err)err.textContent="Layanan akun belum termuat. Muat ulang halaman.";return false;}
+    if(err)err.textContent="";if(btn){btn.disabled=true;btn.textContent=authMode==="register"?"Mendaftarkan…":"Memverifikasi…";}
     try{
-      const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
-      if(error)throw error;
-      supabaseSession=data.session;window.supabaseSession=supabaseSession;
-      setAuthView(true,true);
-      if(err)err.textContent="";
-    }catch(e){
-      if(err)err.textContent="Email atau kata sandi salah, atau akun belum terdaftar.";
-    }finally{
-      if(btn){btn.disabled=false;btn.textContent="Masuk ke Tryout →";}
-    }
+      if(authMode==="register"){
+        const name=(document.getElementById("registerName")?.value||"").trim(),confirm=document.getElementById("registerConfirm")?.value||"";
+        if(name.length<2)throw new Error("Masukkan nama lengkap (minimal 2 karakter).");
+        if(password.length<8)throw new Error("Kata sandi minimal 8 karakter.");
+        if(password!==confirm)throw new Error("Konfirmasi kata sandi belum sama.");
+        const {data,error}=await supabaseClient.auth.signUp({email,password,options:{data:{full_name:name,name}}});
+        if(error)throw error;
+        if(data.session){
+          switchFarmaPrepLocalAccount(data.user?.id||data.session.user.id);
+          supabaseSession=data.session;window.supabaseSession=supabaseSession;setAuthView(true,true);
+          if(err)err.textContent="";
+        }else if(err){err.textContent="Pendaftaran berhasil. Silakan cek email untuk verifikasi akun, lalu masuk menggunakan email dan kata sandi.";}
+      }else{
+        const {data,error}=await supabaseClient.auth.signInWithPassword({email,password});
+        if(error)throw error;
+        switchFarmaPrepLocalAccount(data.user?.id||data.session?.user?.id);
+        supabaseSession=data.session;window.supabaseSession=supabaseSession;setAuthView(true,true);
+        if(err)err.textContent="";
+      }
+    }catch(e){if(err)err.textContent=e?.message||"Terjadi kesalahan. Periksa kembali data akunmu.";}
+    finally{if(btn){btn.disabled=false;btn.textContent=authMode==="register"?"Daftar dan Mulai →":"Masuk ke FarmaPrep →";}}
     return false;
   }
+  window.resetAccountPassword=async function(){
+    const email=(document.getElementById("loginUser")?.value||"").trim().toLowerCase(),err=document.getElementById("loginError");
+    if(!email){if(err)err.textContent="Masukkan email akun terlebih dahulu.";return;}
+    if(!supabaseClient)return;
+    const btn=document.getElementById("forgotPasswordBtn");if(btn){btn.disabled=true;btn.textContent="Mengirim tautan…";}
+    try{const {error}=await supabaseClient.auth.resetPasswordForEmail(email);if(error)throw error;if(err)err.textContent="Jika email terdaftar, tautan pemulihan kata sandi akan dikirim ke kotak masuk.";}
+    catch(e){if(err)err.textContent=e?.message||"Tautan pemulihan belum dapat dikirim.";}
+    finally{if(btn){btn.disabled=false;btn.textContent="Lupa kata sandi?";}}
+  };
   async function logout(){
   try{await supabaseClient?.auth.signOut()}catch(e){console.warn("Logout gagal:",e)}
+  switchFarmaPrepLocalAccount(null);
   supabaseSession=null;
   window.supabaseSession=null;
   document.body.classList.remove("quiz-mode");
@@ -6674,7 +6757,7 @@ body.mobile-more-open:after{content:"";position:fixed;inset:0;z-index:70;backgro
  async function boot(){
    if(!window.supabase||!window.supabase.createClient)return;
    try{
-     client=window.supabase.createClient(URL,KEY);
+     client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
      var result=await client.auth.getSession();userId=result.data&&result.data.session&&result.data.session.user&&result.data.session.user.id;
      if(userId)await syncNow();
      client.auth.onAuthStateChange(function(event,session){
@@ -6743,6 +6826,16 @@ body.mobile-more-open:after{content:"";position:fixed;inset:0;z-index:70;backgro
 </style>
 
 
+<style id="account-auth-ui">
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:22px;padding:5px;background:#f1f6fb;border:1px solid #e0e9f2;border-radius:13px}
+.auth-tab{border:0;border-radius:9px;padding:10px;background:transparent;color:#607b98;font-weight:850;cursor:pointer}
+.auth-tab.active{background:#fff;color:#155da5;box-shadow:0 2px 9px rgba(20,65,110,.1)}
+#registerNameWrap[hidden],#registerConfirmWrap[hidden]{display:none}
+.auth-forgot{display:block;margin:10px auto 0;border:0;background:transparent;color:#1767b7;font-size:12px;font-weight:750;cursor:pointer}
+.auth-persist-note{margin-top:13px;color:#71859a;font-size:11px;line-height:1.5}
+.auth-persist-note span{color:#16845c;font-weight:900;margin-right:4px}
+.auth-tab:focus-visible,.auth-forgot:focus-visible{outline:3px solid rgba(23,103,183,.25);outline-offset:2px}
+</style>
 <style id="cross-device-responsive-polish-v1">
 /* Cross-device polish: preserve app behavior while preventing clipping and unreadable contrast. */
 :root {
